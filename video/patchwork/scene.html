@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>What's My LA? The patchwork, narrated</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<link rel="stylesheet" href="../../node_modules/@fortawesome/fontawesome-free/css/all.min.css" />
+<link rel="stylesheet" href="video.out.css" />
+<style>
+  html, body { margin: 0; padding: 0; background: #f5f5f5; }
+  #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #f5f5f5; font-family: var(--font-sans); }
+  .abs { position: absolute; }
+  .layer { position: absolute; inset: 0; }
+  /* site UI is 1x CSS; scale it so it reads at 1080p */
+  .z17 { zoom: 2.1; }
+  #mapsvg { position: absolute; inset: 0; }
+  #labels text { font-family: 'Inter Variable', sans-serif; font-weight: 500; font-size: 27px; fill: #1f2937;
+    paint-order: stroke; stroke: rgba(255,255,255,0.92); stroke-width: 6px; stroke-linejoin: round; text-anchor: middle; dominant-baseline: middle; }
+  .hl { background-color: transparent; background-image: linear-gradient(var(--hlc), var(--hlc)); background-repeat: no-repeat;
+    background-position: 0 88%; background-size: calc(var(--p, 0) * 100%) 45%; color: inherit; padding: 0 1px; }
+  .bubble { position: absolute; font-size: 76px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em;
+    padding: 30px 48px 34px; border-radius: 56px; max-width: 860px; box-shadow: 0 10px 30px rgba(2,6,23,0.08); }
+  .bubble .tail { position: absolute; bottom: 0; width: 40px; height: 40px; }
+  #tooltip { position: absolute; background: #fff; border-radius: 10px; padding: 9px 18px; font-size: 30px; font-weight: 600;
+    color: #111827; box-shadow: 0 2px 8px rgba(0,0,0,0.15); white-space: nowrap; transform: translate(-50%, -100%); }
+  #cursor { position: absolute; width: 58px; height: 58px; transform-origin: 6px 4px; }
+  #ring { position: absolute; width: 90px; height: 90px; border-radius: 50%; border: 4px solid; transform: translate(-50%, -50%); }
+  #dip { position: absolute; inset: 0; pointer-events: none; }
+  .eqc { width: 172px; text-align: center; }
+  .eqn { font-size: 84px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .eql { margin-top: 10px; font-size: 25px; line-height: 1.2; color: #111827; text-wrap: balance; }
+  .eqo { font-size: 56px; line-height: 84px; font-weight: 600; color: #4b5563; }
+  #outro h2 { font-size: 124px; line-height: 1; font-weight: 700; letter-spacing: -0.035em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="mapsvg" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <rect id="land" x="0" y="0" width="1080" height="1920" fill="#ebebe8" />
+    <g id="cam">
+      <path id="ocean" />
+      <path id="fwy" fill="none" vector-effect="non-scaling-stroke" />
+      <g id="fills"></g>
+      <g id="sel"></g>
+    </g>
+    <g id="labels"></g>
+  </svg>
+
+  <!-- hero radial fade, as on the home page -->
+  <div id="heroFade" class="layer" style="background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(245,245,245,0.82) 0%, rgba(245,245,245,0.4) 45%, rgba(245,245,245,0) 75%)"></div>
+  <div id="wash" class="layer" style="background:#f5f5f5"></div>
+
+  <div id="tooltip">North Hollywood</div>
+
+  <!-- Hero: mirrors src/routes/+page.svelte + AddressSearch.svelte -->
+  <div id="heroWrap" class="abs z17" style="left:0; top:0; width:514.3px; height:914.3px;">
+    <div class="relative w-full h-full flex items-center">
+      <div class="relative z-10 w-full max-w-3xl mx-auto px-5 sm:px-6 text-center" style="padding-top:40px">
+        <h1 id="heroH1" class="text-5xl md:text-7xl font-bold tracking-tight text-text text-balance">
+          Discover <span class="text-primary">your</span> LA
+        </h1>
+        <p id="heroP" class="mt-5 text-lg md:text-2xl text-text-muted text-balance">
+          Los Angeles County’s geography is confusing. We’re here to help.
+        </p>
+        <div id="heroSearch" class="mt-10">
+          <div class="w-full max-w-2xl mx-auto">
+            <div class="relative">
+              <input type="text" placeholder="Search any LA address" class="w-full pl-6 pr-16 py-4 md:pl-7 md:py-5 text-base rounded-full border-2 border-border-subtle shadow-xl bg-surface text-text" />
+              <div class="absolute right-2 md:right-2.5 top-1/2 -translate-y-1/2">
+                <span class="w-11 h-11 rounded-full flex items-center justify-center text-text-muted"><i class="fa-solid fa-location-crosshairs text-lg"></i></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="heroChips" class="mt-6 mx-auto max-w-xs flex flex-col items-stretch justify-center gap-2">
+          <span class="text-sm text-text-muted sm:mr-1">Or explore</span>
+          <span class="hero-chip"><i class="fa-solid fa-hand-pointer text-primary"></i> Pick a spot on a map</span>
+          <span class="hero-chip"><i class="fa-solid fa-draw-polygon text-primary"></i> Browse neighborhoods</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Map page UI area (below the nav), same coordinate space as the site at 1.7x -->
+  <div id="ui" class="abs z17" style="left:0; top:48px; width:514.3px; height:866.3px;">
+    <!-- Selected state: North Hollywood (mirrors the {#if selected} panel) -->
+    <aside id="panelNoho" style="top:114px; left:17.1px; width:480.0px" class="absolute z-10 md:top-4 md:left-4 md:w-[340px] bg-white/95 backdrop-blur-sm rounded-xl shadow-lg border border-border-subtle">
+      <div class="p-4 md:p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:#d1495b"></span>
+              City of LA neighborhood
+            </p>
+            <h1 class="text-2xl font-bold text-text leading-tight tracking-tight mt-1">North Hollywood</h1>
+            <p class="text-sm text-text-muted mt-0.5">San Fernando Valley · 5.9 sq. mi.</p>
+          </div>
+          <span class="shrink-0 -mr-1.5 -mt-1 w-8 h-8 rounded-full text-text-muted flex items-center justify-center"><i class="fa-solid fa-xmark"></i></span>
+        </div>
+        <p class="mt-3 text-sm text-text leading-snug"><mark id="hl1" class="hl" style="--hlc: rgba(209,73,91,0.38)">Part of the City of Los Angeles</mark>, which provides its police, fire and other city services.</p>
+        <span class="group mt-4 flex items-center justify-between gap-3 w-full pl-4 pr-4 py-2.5 rounded-xl bg-footer text-white">
+          <span>
+            <span class="block text-sm font-semibold">See full details</span>
+            <span class="block text-xs text-white/70">Police, fire, schools &amp; more</span>
+          </span>
+          <i class="fa-solid fa-arrow-right text-sm"></i>
+        </span>
+      </div>
+    </aside>
+
+    <!-- Default state with the Show toggles -->
+    <aside id="panelDefault" style="top:114px; left:17.1px; width:480.0px" class="absolute z-10 md:top-4 md:left-4 md:w-[340px] bg-white/95 backdrop-blur-sm rounded-xl shadow-lg border border-border-subtle">
+      <div class="p-4">
+        <h1 class="text-lg font-bold text-text">Neighborhood boundaries</h1>
+        <p class="text-sm text-text-muted mt-0.5">270 neighborhoods, cities and unincorporated areas. Tap one or search.</p>
+        <div class="relative mt-3">
+          <input type="search" placeholder="Find a neighborhood or city…" class="w-full px-4 py-2 text-sm rounded-full border border-border-subtle bg-surface text-text" />
+        </div>
+        <fieldset class="mt-4">
+          <legend class="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">Show</legend>
+          <div class="flex flex-col gap-1.5" id="toggles"></div>
+        </fieldset>
+      </div>
+    </aside>
+
+    <!-- Running tally (video-only, styled like the panel) -->
+    <div id="tally" class="absolute z-10 md:left-4 md:w-[340px] bg-white/95 backdrop-blur-sm rounded-xl shadow-lg border border-border-subtle">
+      <div class="p-4 flex flex-col gap-1">
+        <div class="trow flex items-baseline gap-2"><span class="w-5 text-lg font-semibold text-text-muted"></span><span class="text-2xl font-bold tabular-nums text-primary-ink">114</span><span class="text-base text-text">City of LA neighborhoods</span></div>
+        <div class="trow flex items-baseline gap-2"><span class="w-5 text-lg font-semibold text-text-muted">+</span><span class="text-2xl font-bold tabular-nums" style="color:#007a91">87</span><span class="text-base text-text">other cities</span></div>
+        <div class="trow flex items-baseline gap-2"><span class="w-5 text-lg font-semibold text-text-muted">+</span><span class="text-2xl font-bold tabular-nums" style="color:#a8710f">69</span><span class="text-base text-text">unincorporated areas</span></div>
+        <div class="trow mt-1 pt-2 border-t border-border-subtle flex items-baseline gap-2"><span class="w-5 text-lg font-semibold text-text-muted">=</span><span class="text-2xl font-bold tabular-nums text-text">1</span><span class="text-base font-semibold text-text">Los Angeles County</span></div>
+      </div>
+    </div>
+
+    <!-- Selected state: East Los Angeles -->
+    <aside id="panelEla" style="top:114px; left:17.1px; width:480.0px" class="absolute z-10 md:top-4 md:left-4 md:w-[340px] bg-white/95 backdrop-blur-sm rounded-xl shadow-lg border border-border-subtle">
+      <div class="p-4 md:p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:#c98a1a"></span>
+              Unincorporated area
+            </p>
+            <h1 class="text-2xl font-bold text-text leading-tight tracking-tight mt-1">East Los Angeles</h1>
+            <p class="text-sm text-text-muted mt-0.5">Eastside · 7.5 sq. mi.</p>
+          </div>
+          <span class="shrink-0 -mr-1.5 -mt-1 w-8 h-8 rounded-full text-text-muted flex items-center justify-center"><i class="fa-solid fa-xmark"></i></span>
+        </div>
+        <p class="mt-3 text-sm text-text leading-snug"><mark id="hl2" class="hl" style="--hlc: rgba(201,138,26,0.45)">Not part of any city.</mark> LA County governs it directly through the Board of Supervisors.</p>
+        <span class="group mt-4 flex items-center justify-between gap-3 w-full pl-4 pr-4 py-2.5 rounded-xl bg-footer text-white">
+          <span>
+            <span class="block text-sm font-semibold">See full details</span>
+            <span class="block text-xs text-white/70">Police, fire, schools &amp; more</span>
+          </span>
+          <i class="fa-solid fa-arrow-right text-sm"></i>
+        </span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Nav: mirrors src/routes/+layout.svelte -->
+  <div id="navWrap" class="abs z17" style="left:0; top:0; width:514.3px;">
+    <nav class="bg-footer shadow-md border-b border-gray-800 text-white">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between items-center h-12">
+          <span class="flex items-center gap-2"><span class="text-xl font-semibold tracking-tight text-white">What’s My LA?</span></span>
+          <div class="flex items-center gap-4 text-sm">
+            <span class="text-gray-200">Explore</span>
+            <span id="navNb" class="text-gray-200">Neighborhoods</span>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Hook: the argument -->
+  <div id="b1" class="bubble" style="left:60px; top:560px; background:#e9e9eb; color:#111827; transform-origin: 0% 100%;">
+    I live in the City of North Hollywood.
+  </div>
+  <div id="b2" class="bubble" style="right:170px; top:960px; background:#d1495b; color:#fff; transform-origin: 100% 100%;">
+    No you don’t.
+  </div>
+
+  <!-- Outro -->
+  <div id="outro" class="abs" style="left:0; top:400px; width:1080px; display:flex; flex-direction:column; align-items:center; text-align:center;">
+    <h2 id="o1" class="text-white">What’s My LA?</h2>
+    <p id="o2" style="font-size:60px; font-weight:600; letter-spacing:-0.02em; color:#e5e7eb; margin-top:26px;">Settle the argument.</p>
+    <p id="o3" style="font-size:50px; font-weight:600; letter-spacing:-0.01em; color:#e0566a; margin-top:20px;">whatsmyla.com</p>
+  </div>
+
+
+  <div id="eq" class="abs" style="left:36px; top:1300px; width:880px;">
+    <div class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg border border-border-subtle" style="padding:26px 22px 24px; display:flex; align-items:flex-start; justify-content:space-between;">
+      <div class="eqc"><div class="eqn" style="color:#c93347">114</div><div class="eql">City of LA neighborhoods</div></div>
+      <div class="eqo">+</div>
+      <div class="eqc"><div class="eqn" style="color:#007a91">87</div><div class="eql">other cities</div></div>
+      <div class="eqo">+</div>
+      <div class="eqc"><div class="eqn" style="color:#a8710f">69</div><div class="eql">unincorporated areas</div></div>
+      <div class="eqo">=</div>
+      <div class="eqc"><div class="eqn" style="color:#111827">1</div><div class="eql" style="font-weight:700">Los Angeles County</div></div>
+    </div>
+  </div>
+  <div id="ring"></div>
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2 L3 19.5 L7.6 15.4 L10.7 22 L13.6 20.7 L10.6 14.3 L16.8 14.3 Z" fill="#111827" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div id="dip"></div>
+</div>
+
+<style>
+  /* hero-chip from +page.svelte */
+  .hero-chip { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.55rem 1rem;
+    border-radius: 9999px; border: 1px solid var(--color-border-subtle); background: rgba(255,255,255,0.85);
+    backdrop-filter: blur(4px); font-size: 0.875rem; font-weight: 500; color: var(--color-text); }
+</style>
+<script src="geo.js"></script>
+<script>
+(() => {
+  const W = 1080, H = 1920, NAV = 48 * 2.1;
+  const C = { 'segment-of-a-city': '#d1495b', 'standalone-city': '#008aa3', 'unincorporated-area': '#c98a1a' };
+  const TYPES = Object.keys(C);
+  const PLURALS = { 'segment-of-a-city': 'City of LA neighborhoods', 'standalone-city': 'Cities', 'unincorporated-area': 'Unincorporated areas' };
+  const COUNTS = { 'segment-of-a-city': 114, 'standalone-city': 87, 'unincorporated-area': 69 };
+  const G = window.GEO, WORLD = G.world;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- math ----------
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (t, a, b) => clamp((t - a) / (b - a));
+  const eOut = (x) => 1 - Math.pow(1 - x, 3);
+  const eIn = (x) => x * x * x;
+  const eIO = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const eBack = (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  const proj = (lon, lat) => {
+    const x = (lon + 180) / 360 * WORLD, s = Math.sin(lat * Math.PI / 180);
+    return [x, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD];
+  };
+
+  // ---------- map ----------
+  const fillsG = $('fills'), selG = $('sel'), labelsG = $('labels');
+  const NS = 'http://www.w3.org/2000/svg';
+  $('ocean').setAttribute('d', G.ocean);
+  $('fwy').setAttribute('d', G.fwy);
+  const bySlug = {};
+  const feats = G.features.map((f) => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', f.d);
+    p.setAttribute('fill', C[f.type]);
+    p.setAttribute('stroke', C[f.type]);
+    p.setAttribute('vector-effect', 'non-scaling-stroke');
+    p.setAttribute('stroke-linejoin', 'round');
+    fillsG.appendChild(p);
+    const o = { ...f, el: p };
+    bySlug[f.slug] = o;
+    return o;
+  });
+  const mkSel = (slug) => {
+    const f = bySlug[slug], p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', f.d); p.setAttribute('fill', C[f.type]); p.setAttribute('stroke', C[f.type]);
+    p.setAttribute('vector-effect', 'non-scaling-stroke'); p.setAttribute('stroke-linejoin', 'round');
+    selG.appendChild(p); return p;
+  };
+  const selNoho = mkSel('north-hollywood'), selEla = mkSel('east-los-angeles');
+  const labelEls = feats.map((f) => {
+    const t = document.createElementNS(NS, 'text'); t.textContent = f.name; labelsG.appendChild(t); return t;
+  });
+  // label priority: larger areas win, like symbol-sort-key on the site
+  const labelOrder = feats.map((f, i) => i).sort((a, b) => feats[b].area - feats[a].area);
+
+  // ripple order: distance from downtown
+  const DTLA = proj(-118.2437, 34.0522);
+  const maxD = Math.max(...feats.map((f) => Math.hypot(f.label[0] - DTLA[0], f.label[1] - DTLA[1])));
+  feats.forEach((f) => { f.rd = Math.hypot(f.label[0] - DTLA[0], f.label[1] - DTLA[1]) / maxD; });
+
+  // ---------- camera ----------
+  const PAD_PANEL = { l: 60, t: 880, r: 60, b: 440 };
+  function fit(bbox, pad, maxZ = 20) {
+    const [x0, y0, x1, y1] = bbox, w = W - pad.l - pad.r, h = H - pad.t - pad.b;
+    let s = Math.min(w / (x1 - x0), h / (y1 - y0));
+    let z = Math.min(maxZ, 10 + Math.log2(s)); s = Math.pow(2, z - 10);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    return { x: cx - (pad.l + w / 2 - W / 2) / s, y: cy - (pad.t + h / 2 - H / 2) / s, z };
+  }
+  const grow = (b, k) => { const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, hw = (b[2] - b[0]) * k / 2, hh = (b[3] - b[1]) * k / 2; return [cx - hw, cy - hh, cx + hw, cy + hh]; };
+  const bb = (lo0, la0, lo1, la1) => { const a = proj(lo0, la1), b = proj(lo1, la0); return [a[0], a[1], b[0], b[1]]; };
+  const NOHO = bySlug['north-hollywood'], ELA = bySlug['east-los-angeles'];
+  const V = {
+    hookA: fit(grow(NOHO.bbox, 1.9), { l: 0, t: 0, r: 0, b: 0 }),
+    noho: fit(grow(NOHO.bbox, 1.9), PAD_PANEL),
+    hero: fit(bb(-118.62, 33.70, -117.98, 34.36), { l: 0, t: 0, r: 0, b: 0 }),
+    basin: fit(bb(-118.62, 33.70, -117.98, 34.36), { l: 40, t: 910, r: 40, b: 630 }),
+    basinBig: fit(bb(-118.62, 33.70, -117.98, 34.36), { l: 20, t: 340, r: 20, b: 640 }),
+    ela: fit(grow(ELA.bbox, 2.1), PAD_PANEL),
+    outro: fit(bb(-118.95, 33.70, -117.64, 34.82), { l: 50, t: 790, r: 50, b: 380 }),
+  };
+  V.hookB = { ...V.hookA, z: V.hookA.z + 0.25 };
+  V.hero2 = { ...V.hero, z: V.hero.z + 0.12 };
+  V.noho2 = { ...V.noho, z: V.noho.z + 0.1 };
+  V.basin2 = { ...V.basinBig, z: V.basinBig.z + 0.05 };
+  V.ela2 = { ...V.ela, z: V.ela.z + 0.08 };
+  V.outro2 = { ...V.outro, z: V.outro.z + 0.07 };
+  const mixCam = (a, b, k) => {
+    // interpolate in screen-consistent space: zoom linearly, center weighted by scale
+    const z = lerp(a.z, b.z, k), sa = Math.pow(2, a.z), sb = Math.pow(2, b.z), s = Math.pow(2, z);
+    const w = sa === sb ? k : (1 / sa - 1 / s) / (1 / sa - 1 / sb);
+    return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z };
+  };
+  const zoomed = (c, dz) => ({ ...c, z: c.z + dz });
+  function camAt(t, u) {
+    if (t < 3.0) return mixCam(V.hookA, V.hookB, u);
+    if (t < 7.5) return zoomed(mixCam(V.hookB, V.noho, eIO(prog(t, 3.0, 3.9))), 0.1 * u);
+    if (t < 10.5) return mixCam(zoomed(V.hero, 0.12 * u), V.basin, eIO(prog(t, 10.2, 10.9)));
+    if (t < 17.0) {
+      let c = mixCam(V.hero2, V.basin, eIO(prog(t, 10.2, 10.9)));
+      if (t >= 15.0) c = mixCam(V.basin, V.basinBig, eIO(prog(t, 15.0, 15.8)));
+      return zoomed(c, 0.05 * u);
+    }
+    if (t < 20.5) return zoomed(mixCam(V.basin2, V.ela, eIO(prog(t, 17.0, 17.9))), 0.08 * u);
+    return mixCam(V.outro, V.outro2, u);
+  }
+  const toScreen = (cam, wx, wy) => { const s = Math.pow(2, cam.z - 10); return [(wx - cam.x) * s + W / 2, (wy - cam.y) * s + H / 2]; };
+
+  // ---------- toggles (mirrors the {#each TYPES} fieldset) ----------
+  const toggleEls = {};
+  TYPES.forEach((t) => {
+    const row = document.createElement('label');
+    row.className = 'flex items-center gap-2 text-sm text-text cursor-pointer select-none';
+    row.innerHTML = `<span class="tbox w-4 h-4 rounded-sm border-2 flex items-center justify-center" style="border-color:${C[t]}"><i class="fa-solid fa-check text-[9px] text-white"></i></span>
+      <span class="flex-1">${PLURALS[t]}</span><span class="text-xs text-text-muted tabular-nums">${COUNTS[t]}</span>`;
+    $('toggles').appendChild(row);
+    toggleEls[t] = row.querySelector('.tbox');
+  });
+
+  // ---------- timeline ----------
+  const CLICK = { 'segment-of-a-city': 11.0, 'standalone-city': 12.5, 'unincorporated-area': 14.0 };
+  const RIPPLE = 0.75, FADE = 0.3;
+  function typeVis(type, rd, t) {
+    if (t < 7.5) return 1;
+    if (t < 20.5) {
+      const t0 = CLICK[type];
+      const k = prog(t, t0 + rd * RIPPLE, t0 + rd * RIPPLE + FADE);
+      return k;
+    }
+    return prog(t, 20.5 + rd * 0.6, 20.5 + rd * 0.6 + 0.35);
+  }
+
+  let layout = null;
+  function measure() {
+    const r = (el) => el.getBoundingClientRect();
+    const pd = r($('panelDefault'));
+    
+    layout = { boxes: {} };
+    TYPES.forEach((t) => { const b = r(toggleEls[t]); layout.boxes[t] = [b.left + b.width / 2, b.top + b.height / 2]; });
+  }
+
+  function setOp(id, o, tx = 0, ty = 0, sc = 1) {
+    const el = $(id);
+    el.style.opacity = o;
+    el.style.display = o <= 0.001 ? 'none' : '';
+    el.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`;
+  }
+  // enter/exit helper: returns [opacity, offset]
+  function inOut(t, a, b, c, d, dist = 30) {
+    if (t < a || t > d) return [0, dist];
+    if (t < b) { const k = eOut(prog(t, a, b)); return [k, (1 - k) * dist]; }
+    if (t <= c) return [1, 0];
+    const k = eIn(prog(t, c, d)); return [1 - k, -k * dist * 0.6];
+  }
+
+  // cursor path keyframes: [time, x, y] (positions resolved per frame)
+  function cursorAt(t, cam) {
+    const noho = () => { const p = toScreen(cam, NOHO.label[0], NOHO.label[1] + 6); return p; };
+    const ela = () => toScreen(cam, ELA.label[0], ELA.label[1] + 20);
+    const bx = (ty) => [layout.boxes[ty][0] + 8, layout.boxes[ty][1] + 6];
+    const segs = [
+      [3.25, 3.7, () => [800, 1380], noho, 3.25, 4.2],
+      [10.6, 10.95, () => [700, 1200], () => bx('segment-of-a-city'), 10.6, 15.0],
+      [12.1, 12.45, () => bx('segment-of-a-city'), () => bx('standalone-city'), 10.6, 15.0],
+      [13.6, 13.95, () => bx('standalone-city'), () => bx('unincorporated-area'), 10.6, 15.0],
+      [17.25, 17.7, () => [800, 1420], ela, 17.25, 17.95],
+    ];
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const [a, b, from, to, vis0, vis1] = segs[i];
+      if (t >= a) {
+        if (t > vis1 + 0.3 && i !== 1 && i !== 2) return null;
+        if (t > vis1 + 0.3) return null;
+        const k = eIO(prog(t, a, b));
+        const f = from(), g = to();
+        let x = lerp(f[0], g[0], k), y = lerp(f[1], g[1], k);
+        let op = clamp(prog(t, vis0, vis0 + 0.15)) * (1 - prog(t, vis1, vis1 + 0.3));
+        if (t > vis1) { x += (t - vis1) * 160; y += (t - vis1) * 260; }
+        return { x, y, op };
+      }
+    }
+    return null;
+  }
+  const CLICKS = [3.75, 11.0, 12.5, 14.0, 17.75];
+
+  function render(t, u = 0.5, pops = {}) {
+    const cam = camAt(t, u);
+    const s = Math.pow(2, cam.z - 10);
+    $('cam').setAttribute('transform', `translate(${W / 2} ${H / 2}) scale(${s}) translate(${-cam.x} ${-cam.y})`);
+
+    const outro = t >= 20.5;
+    // basemap palette
+    $('land').setAttribute('fill', outro ? '#020617' : '#ebebe8');
+    $('ocean').setAttribute('fill', outro ? '#020617' : '#d3dde3');
+    $('fwy').setAttribute('stroke', outro ? 'rgba(255,255,255,0.07)' : '#ffffff');
+    $('fwy').setAttribute('stroke-width', outro ? 1.2 : lerp(1.2, 2.6, clamp((cam.z - 10) / 3)));
+
+    // zoom-dependent boundary styling (faint at county scale, stronger zoomed in)
+    const zk = clamp((cam.z - 10.3) / 2.5);
+    const fillA = outro ? 0.62 : lerp(0.34, 0.2, zk);
+    const lineA = outro ? 0.95 : lerp(0.6, 0.85, zk);
+    const lineW = outro ? 0.9 : lerp(0.8, 1.8, zk);
+    const hoverNoho = t >= 3.55 && t < 3.75 ? 1 : 0;
+    for (const f of feats) {
+      const v = typeVis(f.type, f.rd, t);
+      const pop = t >= 7.5 && t < 20.5 ? Math.max(0, Math.sin(Math.PI * prog(t, CLICK[f.type] + f.rd * RIPPLE, CLICK[f.type] + f.rd * RIPPLE + 0.55))) : 0;
+      let fa = fillA * (1 + pop * 0.9);
+      if (f === NOHO && hoverNoho) fa = 0.34;
+      if (pops[f.slug]) fa *= 1 + 1.6 * pops[f.slug];
+      f.el.setAttribute('fill-opacity', (v * fa).toFixed(3));
+      f.el.setAttribute('stroke-opacity', (v * lineA).toFixed(3));
+      f.el.setAttribute('stroke-width', lineW);
+      if (outro) f.el.setAttribute('stroke', '#0f172a'); else f.el.setAttribute('stroke', C[f.type]);
+    }
+    if (outro) for (const f of feats) { f.el.setAttribute('stroke-opacity', (typeVis(f.type, f.rd, t) * 0.9).toFixed(3)); }
+    // selections
+    const sN = t >= 3.75 && t < 7.5 ? eOut(prog(t, 3.75, 4.0)) : 0;
+    selNoho.setAttribute('fill-opacity', (0.36 * sN).toFixed(3)); selNoho.setAttribute('stroke-opacity', sN); selNoho.setAttribute('stroke-width', 4.5);
+    const sE = t >= 17.75 && t < 20.5 ? eOut(prog(t, 17.75, 18.0)) : 0;
+    selEla.setAttribute('fill-opacity', (0.42 * sE).toFixed(3)); selEla.setAttribute('stroke-opacity', sE); selEla.setAttribute('stroke-width', 4.5);
+
+    // labels (neighborhood scale only), greedy collision, larger areas first
+    const la = clamp((cam.z - 11.7) / 0.5) * (t < 7.5 || (t >= 17.0 && t < 20.5) ? 1 : 0);
+    const placed = [];
+    for (const i of labelOrder) {
+      const el = labelEls[i];
+      if (la <= 0) { el.style.display = 'none'; continue; }
+      const f = feats[i];
+      const [x, y] = toScreen(cam, f.label[0], f.label[1]);
+      const w = f.name.length * 14.4 + 12, h = 36;
+      const box = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+      const off = box[2] < 0 || box[0] > W || box[3] < 0 || box[1] > H;
+      const hit = placed.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]));
+      if (off || hit) { el.style.display = 'none'; continue; }
+      placed.push(box);
+      el.style.display = '';
+      el.setAttribute('x', x.toFixed(1)); el.setAttribute('y', y.toFixed(1));
+      el.style.opacity = (la * typeVis(f.type, f.rd, t)).toFixed(3);
+    }
+
+    // hook wash, hero fade
+    const washA = t < 3.0 ? 0.8 : t < 3.6 ? lerp(0.8, 0, eOut(prog(t, 3.0, 3.6))) : 0;
+    $('wash').style.opacity = washA;
+    $('heroFade').style.opacity = t >= 7.5 && t < 10.9 ? 1 - prog(t, 10.2, 10.9) : 0;
+
+    // bubbles
+    {
+      const k1 = prog(t, 0.45, 0.8), k2 = prog(t, 1.45, 1.8);
+      const ex = eIn(prog(t, 2.95, 3.3));
+      const o1 = t < 0.45 ? 0 : clamp(k1 * 3) * (1 - ex), o2 = t < 1.45 ? 0 : clamp(k2 * 3) * (1 - ex);
+      setOp('b1', o1, 0, -ex * 140 - (t >= 1.45 ? eOut(k2) * 40 : 0), lerp(0.55, 1, eBack(k1)));
+      setOp('b2', o2, 0, -ex * 140, lerp(0.55, 1, eBack(k2)));
+    }
+
+    // nav (persists 3.0–20.5)
+    {
+      const k = eOut(prog(t, 3.0, 3.35)), out = prog(t, 20.2, 20.5);
+      setOp('navWrap', t >= 3.0 && t < 20.5 ? 1 : 0, 0, -(1 - k) * NAV);
+      $('navNb').className = t >= 3.0 && t < 7.5 || t >= 10.5 ? 'text-white font-semibold' : 'text-gray-200';
+    }
+
+    // panels
+    { const [o, d] = inOut(t, 3.85, 4.25, 7.2, 7.45, -50); setOp('panelNoho', o, d, 0); }
+    { const [o, d] = inOut(t, 10.55, 10.95, 14.9, 15.2, -50); setOp('panelDefault', o, d, 0); }
+    { const [o, d] = inOut(t, 17.75, 18.1, 20.15, 20.4, -50); setOp('panelEla', o, d, 0); }
+    $('hl1').style.setProperty('--p', eIO(prog(t, 4.6, 5.05)));
+    $('hl2').style.setProperty('--p', eIO(prog(t, 18.3, 18.75)));
+    // toggles
+    TYPES.forEach((ty) => {
+      const on = t >= CLICK[ty] && t < 20.5;
+      const el = toggleEls[ty];
+      el.style.background = on ? C[ty] : 'transparent';
+      el.firstElementChild.style.opacity = on ? 1 : 0;
+      const pk = prog(t, CLICK[ty] - 0.06, CLICK[ty] + 0.22);
+      el.style.transform = `scale(${t > CLICK[ty] - 0.06 && pk < 1 ? 1 - 0.25 * Math.sin(Math.PI * pk) : 1})`;
+    });
+    // tally rows
+    {
+      setOp('tally', 0);
+      const cells = document.querySelectorAll('#eq .eqc, #eq .eqo');
+      const starts = [11.1, 12.6, 12.6, 14.1, 14.1, 15.5, 15.5];
+      const [to, td] = inOut(t, 11.0, 11.3, 17.0, 17.25, 40);
+      setOp('eq', to, 0, td);
+      cells.forEach((c, i) => {
+        const k = eOut(prog(t, starts[i], starts[i] + 0.3));
+        c.style.opacity = k; c.style.transform = `translateY(${(1 - k) * 14}px) scale(${0.9 + 0.1 * k})`;
+      });
+    }
+
+    // hero
+    {
+      const out = eIn(prog(t, 10.2, 10.45));
+      const vis = t >= 7.5 && t < 10.45;
+      const items = [['heroH1', 7.7], ['heroP', 7.9], ['heroSearch', 8.1], ['heroChips', 8.25]];
+      $('heroWrap').style.display = vis ? '' : 'none';
+      items.forEach(([id, a]) => {
+        const k = eOut(prog(t, a, a + 0.45));
+        const el = $(id); el.style.opacity = k * (1 - out); el.style.transform = `translateY(${(1 - k) * 24 - out * 20}px)`;
+      });
+    }
+
+    // tooltip (hover popup)
+    {
+      let txt = null, wx, wy, op = 0;
+      if (t >= 3.55 && t < 4.5) { txt = 'North Hollywood'; op = prog(t, 3.55, 3.65) * (1 - prog(t, 4.3, 4.5)); }
+      if (t >= 17.45 && t < 18.25) { txt = 'East Los Angeles'; op = prog(t, 17.45, 17.55) * (1 - prog(t, 18.05, 18.25)); }
+      const cur = layout ? cursorAt(t, cam) : null;
+      const tt = $('tooltip');
+      if (txt && cur) { tt.textContent = txt; tt.style.display = ''; tt.style.opacity = op; tt.style.left = cur.x + 'px'; tt.style.top = (cur.y - 22) + 'px'; }
+      else tt.style.display = 'none';
+    }
+
+    // cursor + click ring
+    {
+      const cur = layout ? cursorAt(t, cam) : null;
+      const el = $('cursor'), ring = $('ring');
+      if (cur && cur.op > 0) {
+        let press = 1;
+        for (const c of CLICKS) { const k = prog(t, c - 0.06, c + 0.14); if (k > 0 && k < 1) press = 1 - 0.18 * Math.sin(Math.PI * k); }
+        el.style.display = ''; el.style.opacity = cur.op;
+        el.style.left = (cur.x - 6) + 'px'; el.style.top = (cur.y - 4) + 'px';
+        el.style.transform = `scale(${press})`;
+      } else el.style.display = 'none';
+      let rk = -1, rc = '#d1495b';
+      CLICKS.forEach((c, i) => { const k = prog(t, c, c + 0.45); if (t >= c && k < 1) { rk = k; rc = ['#d1495b', '#d1495b', '#008aa3', '#c98a1a', '#c98a1a'][i]; } });
+      if (rk >= 0 && cur) {
+        ring.style.display = ''; ring.style.left = cur.x + 'px'; ring.style.top = cur.y + 'px';
+        ring.style.borderColor = rc; ring.style.opacity = (1 - rk) * 0.8;
+        ring.style.transform = `translate(-50%,-50%) scale(${0.25 + eOut(rk) * 1.1})`;
+      } else ring.style.display = 'none';
+    }
+
+    // outro text
+    {
+      const items = [['o1', 20.7], ['o2', 20.95], ['o3', 21.2]];
+      $('outro').style.display = outro ? 'flex' : 'none';
+      items.forEach(([id, a]) => { const k = eOut(prog(t, a, a + 0.45)); const el = $(id); el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * 30}px)`; });
+    }
+
+    // dips: page gray into the hero, navy into the outro
+    {
+      const dip = $('dip');
+      let a = 0, col = '#f5f5f5';
+      if (t >= 7.2 && t < 7.8) a = t < 7.5 ? eIO(prog(t, 7.2, 7.5)) : 1 - eIO(prog(t, 7.5, 7.8));
+      if (t >= 20.15 && t < 20.85) { col = '#020617'; a = t < 20.5 ? eIO(prog(t, 20.15, 20.5)) : 1 - eIO(prog(t, 20.5, 20.85)); }
+      dip.style.background = col; dip.style.opacity = a;
+    }
+  }
+
+  // ---------- narration timing ----------
+  // The drawing above runs on its own clock, `t`, in seconds: the timeline of
+  // the silent version. Each narrated scene owns a stretch of that clock, and
+  // `anchors` pin moments on it to spoken words. Between anchors the clock
+  // runs at normal speed and then holds, so every move keeps its own pace and
+  // waits for the narration instead of being slowed down to fill the time.
+  const BEATS = {
+    hook: { from: 0, to: 3.0, anchors: (w) => [[1.45, w('they', 2)]] },
+    verdict: {
+      from: 3.0, to: 7.5,
+      anchors: (w, end) => [[3.25, w('neighborhood') - 500], [4.6, w('city')], [7.2, end - 300]],
+      pops: (w) => ({ burbank: w('burbank') }),
+    },
+    site: { from: 7.5, to: 10.5, anchors: (w, end) => [[10.2, end - 300]] },
+    patchwork: {
+      from: 10.5, to: 17.0,
+      anchors: (w) => [[10.6, w('114') - 400], [12.1, w('87') - 400], [13.6, w('69') - 400], [14.9, w('together')], [15.45, w('one')]],
+    },
+    kicker: {
+      from: 17.0, to: 20.5,
+      anchors: (w, end) => [[17.25, w('angeles') - 500], [18.3, w('any')], [20.15, end - 350]],
+    },
+    outro: { from: 20.5, to: 23.5, anchors: () => [] },
+  };
+  const HOLD = 0.001;
+  let beat = null;
+
+  function prepare(scene) {
+    const def = BEATS[scene.id];
+    if (!def) throw new Error(`no drawing for scene: ${scene.id}`);
+    const key = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const when = (word, nth = 1) => {
+      const hits = scene.words.filter((w) => key(w.text) === key(word));
+      if (hits.length < nth) throw new Error(`cue word not in the narration of ${scene.id}: ${word} #${nth}`);
+      return hits[nth - 1].start_ms;
+    };
+    const end = scene.duration_ms;
+    const points = [[def.from, 0], ...def.anchors(when, end), [def.to, end]];
+    // Anchors must run forward on both clocks; a cue that would run backward is pulled up.
+    for (let i = 1; i < points.length; i++) points[i][1] = clamp(points[i][1], points[i - 1][1], end);
+    const pops = def.pops ? def.pops(when) : {};
+    beat = { points, pops, end };
+  }
+
+  function clockAt(ms) {
+    const { points } = beat;
+    let i = points.length - 2;
+    while (i > 0 && ms < points[i][1]) i--;
+    const [t0, ms0] = points[i], [t1, ms1] = points[i + 1];
+    const room = (ms1 - ms0) / 1000, need = t1 - t0;
+    if (room <= 0) return t1;
+    if (room < need) return t0 + ((ms - ms0) / 1000) * (need / room);
+    return Math.min(t0 + (ms - ms0) / 1000, t1 - HOLD);
+  }
+
+  window.setup = async ({ scene }) => {
+    await window.ready;
+    prepare(scene);
+  };
+  window.renderAt = (ms) => {
+    if (!beat) throw new Error('setup() has not run');
+    const pops = {};
+    for (const [slug, at] of Object.entries(beat.pops)) pops[slug] = Math.sin(Math.PI * prog(ms, at, at + 1100));
+    render(clockAt(clamp(ms, 0, beat.end)), clamp(ms / beat.end), pops);
+  };
+
+  window.ready = (async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+    await document.fonts.load('600 20px "Font Awesome 7 Free"').catch(() => {});
+    await document.fonts.load('900 20px "Font Awesome 7 Free"').catch(() => {});
+    // measure with everything at rest
+    ['panelDefault'].forEach((id) => { $(id).style.display = ''; $(id).style.opacity = 0; $(id).style.transform = 'none'; });
+    measure();
+    render(0);
+    return true;
+  })();
+  // For layout work in a browser: scene.html?t=12.3 draws the silent clock at 12.3 s.
+  const q = new URLSearchParams(location.search).get('t');
+  if (q) window.ready.then(() => render(parseFloat(q)));
+})();
+</script>
+</body>
+</html>

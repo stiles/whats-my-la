@@ -1,0 +1,66 @@
+# "LA is a patchwork": the launch video for whatsmyla.com, narrated.
+#
+# One page, scene.html, draws all six scenes. Storyrig hands it each scene's
+# word timings and captures it frame by frame, so the clicks, toggles and
+# highlights land on the words that name them.
+#
+#   storyrig narrate production.yaml --dry-run   # free: what would be billed
+#   storyrig build production.yaml               # narration is paid the first time
+#   storyrig preview production.yaml             # free: frames under TikTok's interface
+#
+# Counts come from the boundary file the site loads (270 places: 114 City of LA
+# neighborhoods, 87 other cities, 69 unincorporated areas).
+schema_version: 1
+id: la-patchwork
+project: whats-my-la
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+narration:
+  provider: elevenlabs
+  voice: documentary
+  # Each take is given the text of the scenes around it, so six separate
+  # takes read as one continuous script.
+  context: adjacent
+captions:
+  burn_in: true
+scenes:
+  - id: hook
+    narration: >-
+      A friend tells you they live in the city of North Hollywood. They don't. There
+      is no such city.
+    visual: scene.html
+    pause_after_s: 0.3
+  - id: verdict
+    narration: >-
+      North Hollywood is a neighborhood, one piece of the City of Los Angeles, which
+      provides its police and fire service. Burbank, right next door, is its own city.
+    visual: scene.html
+    pause_after_s: 0.4
+  - id: site
+    narration: >-
+      Los Angeles County's geography is confusing. What's My LA sorts it out. Search
+      any address, and it tells you where you actually are.
+    visual: scene.html
+    pause_after_s: 0.4
+  - id: patchwork
+    narration: >-
+      The county is a patchwork of 270 places. The City of Los Angeles alone is
+      divided into 114 neighborhoods. Around it are 87 other cities, each with its
+      own government. And in the gaps, 69 unincorporated areas that belong to no city
+      at all. Together, they make up one county.
+    visual: scene.html
+    pause_after_s: 0.5
+  - id: kicker
+    narration: >-
+      Then there's East Los Angeles. Despite the name, it isn't in the City of Los
+      Angeles. It isn't in any city. The county governs it directly.
+    visual: scene.html
+    pause_after_s: 0.5
+  - id: outro
+    narration: >-
+      So before your next argument about where someone really lives, look it up, at
+      What's My LA dot com.
+    visual: scene.html
+    pause_after_s: 1.2

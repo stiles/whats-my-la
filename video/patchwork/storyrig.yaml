@@ -1,0 +1,12 @@
+# Storyrig settings for whatsmyla.com videos.
+defaults:
+  platform: tiktok
+captions:
+  editorial:
+    # Short lines, so captions stay left of TikTok's button rail.
+    max_line_chars: 26
+    # The site's typeface. Pillow draws this variable font at its regular weight.
+    font: ../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2
+    font_size: 52
+    # Between the map and TikTok's caption panel.
+    position: 0.835
